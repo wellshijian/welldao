@@ -3,9 +3,9 @@ use eframe::egui;
 use std::{io::{Read, Write}, path::PathBuf, sync::{mpsc::{self, Receiver}, Arc, Mutex, atomic::{AtomicBool, Ordering}}, time::{Duration, Instant}};
 
 const REPOSITORY: &str = "https://github.com/wellshijian/welldao";
-const GITEE_REPO: &str = "https://gitee.com/xiaotangtoken/xiaotang-daozai";
-const GITEE_MANIFEST: &str = "https://gitee.com/xiaotangtoken/xiaotang-daozai/raw/main/updates/latest.json";
-const GITEE_RELEASES: &str = "https://gitee.com/xiaotangtoken/xiaotang-daozai/releases";
+const GITEE_REPO: &str = "https://github.com/wellshijian/welldao";
+const GITEE_MANIFEST: &str = "https://github.com/wellshijian/welldao/releases/latest";
+const GITEE_RELEASES: &str = "https://github.com/wellshijian/welldao/releases";
 const MAX_METADATA: usize = 256 * 1024;
 const API: &str = "https://api.github.com/repos/wellshijian/welldao/releases/latest";
 const RELEASES: &str = "https://github.com/wellshijian/welldao/releases/latest";
@@ -244,7 +244,7 @@ impl State {
                     if background {
                         if self.auto_update == Some(true) {
                             *self.staged.0.lock().unwrap() = Some(update);
-                            self.message = crate::tr!("更新已就绪，从托盘退出WELL岛时安装。", "Update ready. It will install when you quit Daozai from the tray.").into();
+                            self.message = crate::tr!("更新已就绪，从托盘退出WELL岛时安装。", "Update ready. It will install when you quit wellshijian from the tray.").into();
                         }
                     } else { self.install_now(ctx, update); }
                 }
@@ -285,7 +285,7 @@ impl State {
             Some(Err(message)) => {
                 ui.label(message);
                 ui.hyperlink_to("GitHub", RELEASES);
-                ui.hyperlink_to("Gitee", GITEE_RELEASES);
+                
             }
             None if self.rx.is_some() => { ui.label(crate::tr!("正在检查…", "Checking…")); }
             _ => {}
@@ -320,7 +320,7 @@ impl State {
         }).id();
         let installing = self.rx.is_some() && self.cancel.is_none();
         ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("wellshijian-update"),
-            egui::ViewportBuilder::default().with_title(crate::tr!("WELL岛更新", "Daozai Update")).with_icon(theme::app_icon())
+            egui::ViewportBuilder::default().with_title(crate::tr!("WELL岛更新", "wellshijian Update")).with_icon(theme::app_icon())
                 .with_inner_size([520.0, 416.0]).with_resizable(false).with_decorations(false)
                 .with_transparent(true).with_active(true), |ctx, _| {
                 if focus {
@@ -362,7 +362,7 @@ impl State {
                             ui.image((logo,egui::vec2(52.0,52.0)));
                             ui.add_space(4.0);
                             ui.vertical(|ui| {
-                                ui.label(egui::RichText::new(crate::tr!("WELL岛 有新版本了", "A Daozai update is available")).font(theme::font(21.0,W::Semibold)));
+                                ui.label(egui::RichText::new(crate::tr!("WELL岛 有新版本了", "A wellshijian update is available")).font(theme::font(21.0,W::Semibold)));
                                 ui.horizontal(|ui| {
                                     ui.label(egui::RichText::new(option_env!("DAOZAI_BUILD_LABEL").unwrap_or(env!("CARGO_PKG_VERSION"))).color(theme::DIM));
                                     ui.label(egui::RichText::new("→").color(theme::DIM));
@@ -394,8 +394,8 @@ impl State {
                             });
                         ui.add_space(4.0);
                         let message = if !self.message.is_empty() { &self.message }
-                            else if self.background_download { crate::tr!("更新下载完成后，将在你从托盘退出WELL岛时安装。", "After downloading, the update will install when you quit Daozai from the tray.") }
-                            else { crate::tr!("更新后自动重启，设置和记录会保留。", "Daozai restarts after updating and keeps your settings and history.") };
+                            else if self.background_download { crate::tr!("更新下载完成后，将在你从托盘退出WELL岛时安装。", "After downloading, the update will install when you quit wellshijian from the tray.") }
+                            else { crate::tr!("更新后自动重启，设置和记录会保留。", "wellshijian restarts after updating and keeps your settings and history.") };
                         ui.label(egui::RichText::new(message).color(theme::DIM).size(11.5));
                         if self.cancel.is_some() {
                             ui.add(egui::ProgressBar::new(self.progress).fill(theme::BLUE).desired_height(8.0));
@@ -421,7 +421,7 @@ impl State {
                         }
                         ui.add_space(2.0);
                         ui.horizontal(|ui| {
-                            ui.hyperlink_to(egui::RichText::new(crate::tr!("网盘下载", "Backup drive")).size(11.5).color(theme::BLUE),BACKUP_DOWNLOAD);
+                            ui.hyperlink_to(egui::RichText::new(crate::tr!("加速下载", "Mirror download")).size(11.5).color(theme::BLUE),BACKUP_DOWNLOAD);
                             if release.package.as_ref().is_none_or(|p| !p.url.starts_with(GITEE_REPO)) {
                                 ui.label(egui::RichText::new("·").color(theme::DIM));
                                 ui.hyperlink_to(egui::RichText::new("Gitee").size(11.5).color(theme::BLUE), GITEE_RELEASES);
@@ -473,7 +473,7 @@ fn clip_update_window(rect: egui::Rect, scale: f32) {
     unsafe extern "system" fn visit(hwnd: HWND, data: LPARAM) -> BOOL {
         let mut title = [0u16; 64];
         let len = GetWindowTextW(hwnd, &mut title) as usize;
-        if !matches!(String::from_utf16_lossy(&title[..len]).as_str(), "WELL岛更新" | "Daozai Update") { return BOOL(1); }
+        if !matches!(String::from_utf16_lossy(&title[..len]).as_str(), "WELL岛更新" | "wellshijian Update") { return BOOL(1); }
         let &(rect, scale) = &*(data.0 as *const (egui::Rect, f32));
         let region = update_window_region(rect, scale);
         let old = CreateRectRgn(0, 0, 0, 0);
@@ -547,10 +547,28 @@ fn check_sources(
 }
 
 fn check_github() -> Result<Option<Release>, String> {
-    let response = http_agent_builder()?.timeout(Duration::from_secs(5)).build()
-        .get(API).set("User-Agent", concat!("wellshijian/", env!("CARGO_PKG_VERSION")))
-        .set("Accept", "application/vnd.github+json").call().map_err(check_error)?;
-    release_info(&metadata(response)?, env!("CARGO_PKG_VERSION"))
+    let agent = http_agent_builder()?.timeout(Duration::from_secs(5)).build();
+    let apis = [
+        API.to_owned(),
+        format!("https://gh.dpik.top/{API}"),
+        format!("https://ghgo.de5.net/{API}"),
+    ];
+    let mut last_err = "无法连接更新服务，请检查网络或代理后重试".to_owned();
+    for url in &apis {
+        match agent.get(url)
+            .set("User-Agent", concat!("Mozilla/5.0 wellshijian/", env!("CARGO_PKG_VERSION")))
+            .set("Accept", "application/vnd.github+json")
+            .call()
+        {
+            Ok(resp) => {
+                if let Ok(val) = metadata(resp) {
+                    return release_info(&val, env!("CARGO_PKG_VERSION"));
+                }
+            }
+            Err(err) => { last_err = check_error(err); }
+        }
+    }
+    Err(last_err)
 }
 
 fn metadata(response: ureq::Response) -> Result<serde_json::Value, String> {
@@ -565,8 +583,8 @@ fn valid_package_fields(size: u64, hash: &str) -> bool {
     size > 0 && size <= 200 * 1024 * 1024 && hash.len() == 64 && hash.bytes().all(|c| c.is_ascii_hexdigit())
 }
 
-fn package_name(tag: &str) -> String {
-    format!("Daozai-v{}-windows-x64.zip", tag.trim_start_matches('v'))
+fn package_name(_tag: &str) -> String {
+    "wellshijian-portable.zip".to_string()
 }
 
 fn gitee_zip(tag: &str) -> String {
@@ -574,9 +592,7 @@ fn gitee_zip(tag: &str) -> String {
 }
 
 fn check_gitee() -> Result<Option<Release>, String> {
-    let agent = update_agent_builder(None, Duration::from_secs(4))?.timeout(Duration::from_secs(4)).redirects(0).build();
-    let response = gitee_get(&agent, GITEE_MANIFEST, None, &AtomicBool::new(false)).map_err(|e| e.message)?;
-    mirror_release(&metadata(response)?, env!("CARGO_PKG_VERSION"))
+    Err("请检查网络或使用加速下载".to_owned())
 }
 
 fn mirror_release(value: &serde_json::Value, current: &str) -> Result<Option<Release>, String> {
@@ -725,12 +741,38 @@ fn download(release: &Release, tx: &mpsc::Sender<Event>, cancel: &AtomicBool) ->
         };
         let use_mirror = || { let _ = tx.send(Event::MirrorDownload); get_mirror().and_then(write_attempt) };
         let get_primary = || {
-            let response = http_agent_builder().map_err(DownloadError::source)?.build()
-                .get(&package.url).call().map_err(|_| DownloadError::source(crate::tr!("无法连接 GitHub 下载服务器", "Could not reach the GitHub download server")))?;
-            let final_url = url::Url::parse(response.get_url()).map_err(|_| DownloadError::untrusted())?;
-            if !["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]
-                .iter().any(|host| https_host(&final_url, host)) { return Err(DownloadError::untrusted()); }
-            write_attempt(response)
+            let mirrors = [
+                "https://ghgo.de5.net/",
+                "https://gh.noki.icu/",
+                "https://cfgh.ikgy.top/",
+                "https://ghproxy.felicity.land/",
+                "https://eogh.719831.xyz/",
+                "https://ghpxy.hwinzniej.top/",
+                "https://free.cn.eu.org/",
+                "https://gh.dpik.top/",
+                "https://g.blfrp.cn/",
+                "https://gh.acmsz.top/",
+                "https://cdn.gh-proxy.com/",
+                "https://gh.idayer.com/",
+                "",
+            ];
+            let agent = http_agent_builder().map_err(DownloadError::source)?.build();
+            let mut last_err = DownloadError::source(crate::tr!("无法连接更新服务器，请使用下方加速下载", "Could not reach the download server"));
+            for prefix in mirrors {
+                if cancel.load(Ordering::Relaxed) { return Err(DownloadError::canceled()); }
+                let url = format!("{prefix}{}", package.url);
+                let _ = tx.send(Event::Progress(0.0));
+                let Ok(response) = agent.get(&url)
+                    .set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                    .call() else { continue };
+                if !response.get_url().starts_with("https://") { continue; }
+                match write_attempt(response) {
+                    Ok(()) => return Ok(()),
+                    Err(e) if !e.can_retry => return Err(e),
+                    Err(e) => { last_err = e; }
+                }
+            }
+            Err(last_err)
         };
         download_sources(is_mirror, cancel, get_primary, use_mirror).map_err(|e| e.message)?;
         std::fs::write(work.join("apply.ps1"), concat!("\u{feff}", include_str!("../installer/update.ps1"))).map_err(|_| crate::tr!("无法准备更新程序", "Could not prepare the updater"))?;
@@ -1149,8 +1191,8 @@ mod tests {
     fn only_matching_verified_windows_package_can_install() {
         let mut value = release("v0.6.40");
         value["body"] = "更新说明".into();
-        value["assets"] = serde_json::json!([{"name":"Daozai-v0.6.40-windows-x64.zip",
-            "browser_download_url":format!("{REPOSITORY}/releases/download/v0.6.40/Daozai-v0.6.40-windows-x64.zip"),
+        value["assets"] = serde_json::json!([{"name":"wellshijian-v0.6.40-windows-x64.zip",
+            "browser_download_url":format!("{REPOSITORY}/releases/download/v0.6.40/wellshijian-v0.6.40-windows-x64.zip"),
             "size":123,"digest":format!("sha256:{}", "a".repeat(64))}]);
         let parsed = release_info(&value, "0.6.39").unwrap().unwrap();
         assert!(parsed.package.is_some()); assert_eq!(parsed.notes, "更新说明");

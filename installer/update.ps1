@@ -60,7 +60,7 @@ public static class DaozaiUpdatePath {
 try {
     if (-not $workRoot.StartsWith($cacheAlias + '\', [StringComparison]::OrdinalIgnoreCase)) { throw '更新缓存目录无效。' }
     # 仅解析系统配置根和当前程序所在目录；专用缓存内的目录与目标文件继续逐项检查。
-    $cacheRoot = Join-Path (Resolve-UpdateRoot $env:LOCALAPPDATA) 'Daozai\Updates'
+    $cacheRoot = Join-Path (Resolve-UpdateRoot $env:LOCALAPPDATA) 'wellshijian\Updates'
     $workRoot = Join-Path $cacheRoot $workRoot.Substring($cacheAlias.Length + 1)
     Assert-PlainPath $workRoot
     $workChecked = $true
