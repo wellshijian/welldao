@@ -320,7 +320,7 @@ impl State {
         }).id();
         let installing = self.rx.is_some() && self.cancel.is_none();
         ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("wellshijian-update"),
-            egui::ViewportBuilder::default().with_title(crate::tr!("WELL岛更新", "wellshijian Update")).with_icon(theme::app_icon())
+            egui::ViewportBuilder::default().with_title(crate::tr!("WELL岛 更新", "WELL Update")).with_icon(theme::app_icon())
                 .with_inner_size([520.0, 416.0]).with_resizable(false).with_decorations(false)
                 .with_transparent(true).with_active(true), |ctx, _| {
                 if focus {
@@ -500,7 +500,7 @@ unsafe fn update_window_region(rect: egui::Rect, scale: f32) -> windows::Win32::
 fn update_agent_builder(proxy: Option<&str>, timeout: Duration) -> Result<ureq::AgentBuilder, String> {
     // 整体 timeout 会覆盖读取超时，分别限制连接和无数据等待。
     let mut builder = ureq::AgentBuilder::new().try_proxy_from_env(false)
-        .timeout_connect(Duration::from_secs(6)).timeout_read(timeout).timeout_write(timeout);
+        .timeout_connect(Duration::from_secs(20)).timeout_read(timeout).timeout_write(timeout);
     if let Some(proxy) = proxy {
         builder = builder.proxy(ureq::Proxy::new(proxy).map_err(|_| crate::tr!("代理地址无效，请检查代理设置后重试", "Invalid proxy address. Check your proxy settings and try again."))?);
     }
@@ -1464,8 +1464,8 @@ while (-not [IO.File]::Exists((Join-Path $WorkPath 'finish')) -and [DateTime]::U
         std::env::set_var("DAOZAI_DATA_DIR", dest.join("data"));
         let ctx = egui::Context::default();
         let mut app = crate::app::App::new(&ctx, Default::default());
-        app.updates.result = Some(Ok(Some(Release { version: "v0.6.63".into(),
-            notes: "- 更新下载支持 Windows 系统代理\n- 连接失败及时提示，避免长时间停在 0%\n- 新增网盘下载入口".into(), page: RELEASES.into(),
+        app.updates.result = Some(Ok(Some(Release { version: format!("v{}", env!("CARGO_PKG_VERSION")),
+            notes: include_str!("../docs/next-release-notes.txt").into(), page: RELEASES.into(),
             package: Some(Package { url: String::new(), size: 100, hash: String::new() }) })));
         app.updates.dialog_open = true;
         app.settings_tab = 9;
