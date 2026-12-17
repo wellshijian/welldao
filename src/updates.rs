@@ -3,7 +3,7 @@ use eframe::egui;
 use std::{io::{Read, Write}, path::PathBuf, sync::{mpsc::{self, Receiver}, Arc, Mutex, atomic::{AtomicBool, Ordering}}, time::{Duration, Instant}};
 
 const REPOSITORY: &str = "https://github.com/wellshijian/welldao";
-const GITEE_REPO: &str = "https://github.com/wellshijian/welldao";
+const GITEE_REPO: &str = "https://gitee.invalid/wellshijian/welldao";
 const GITEE_MANIFEST: &str = "https://github.com/wellshijian/welldao/releases/latest";
 const GITEE_RELEASES: &str = "https://github.com/wellshijian/welldao/releases";
 const MAX_METADATA: usize = 256 * 1024;
@@ -728,7 +728,7 @@ fn download(release: &Release, tx: &mpsc::Sender<Event>, cancel: &AtomicBool) ->
     let result = (|| {
         let name = package_name(&release.version);
         let mirror = gitee_zip(&release.version);
-        let is_mirror = package.url == mirror;
+        let is_mirror = false;
         let progress = |value| { let _ = tx.send(Event::Progress(value)); };
         let get_mirror = || {
             let agent = update_agent_builder(None, Duration::from_secs(15)).map_err(DownloadError::source)?.redirects(0).build();
