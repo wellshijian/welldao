@@ -689,12 +689,17 @@ fn release_info(value: &serde_json::Value, current: &str) -> Result<Option<Relea
 type DownloadFn = fn(&Release, &mpsc::Sender<Event>, &AtomicBool) -> Result<PathBuf, String>;
 
 #[cfg(windows)]
-fn clean_interrupted_downloads(root: &std::path::Path, now: u128) {
+fn plain_dir(path: &std::path::Path) -> bool {
     use std::os::windows::fs::MetadataExt;
-    use windows::Win32::{Foundation::{CloseHandle, ERROR_INVALID_PARAMETER, WAIT_OBJECT_0}, Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT,
+    use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+    std::fs::symlink_metadata(path)
+        .is_ok_and(|meta| meta.is_dir() && meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0)
+}
+
+#[cfg(windows)]
+fn clean_interrupted_downloads(root: &std::path::Path, now: u128) {
+    use windows::Win32::{Foundation::{CloseHandle, ERROR_INVALID_PARAMETER, WAIT_OBJECT_0},
         System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE}};
-    let plain_dir = |path: &std::path::Path| std::fs::symlink_metadata(path)
-        .is_ok_and(|meta| meta.is_dir() && meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0);
     if !root.parent().is_some_and(plain_dir) || !plain_dir(root) { return; }
     let Ok(entries) = std::fs::read_dir(root) else { return; };
     for entry in entries.flatten() {
@@ -718,13 +723,36 @@ fn clean_interrupted_downloads(root: &std::path::Path, now: u128) {
     }
 }
 
+fn create_update_work(bases: impl IntoIterator<Item=PathBuf>) -> Result<PathBuf, String> {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let create = |mut root: PathBuf| -> std::io::Result<PathBuf> {
+        // 与安装脚本一致，允许用户目录重定向，专用缓存内不跟随目录链接。
+        for name in ["wellshijian", "Updates"] {
+            root.push(name);
+            std::fs::create_dir_all(&root)?;
+            #[cfg(windows)]
+            if !plain_dir(&root) {
+                return Err(std::io::Error::other(crate::tr!("更新目录不能包含目录链接", "Linked update folders are unsupported")));
+            }
+        }
+        #[cfg(windows)] clean_interrupted_downloads(&root, now);
+        let work = root.join(format!("{}-{now}", std::process::id()));
+        std::fs::create_dir(&work)?;
+        Ok(work)
+    };
+    let mut failure = crate::tr!("无法找到更新缓存目录，请通过浏览器下载", "No update cache folder available. Download in your browser.").to_owned();
+    for root in bases.into_iter().filter(|p| p.is_absolute()) {
+        match create(root) {
+            Ok(work) => return Ok(work),
+            Err(error) => failure = crate::tr!("无法创建更新缓存（{error}），请通过浏览器下载", "Could not create the update cache ({error}). Download in your browser.";),
+        }
+    }
+    Err(failure)
+}
+
 fn download(release: &Release, tx: &mpsc::Sender<Event>, cancel: &AtomicBool) -> Result<PathBuf, String> {
     let package = release.package.as_ref().ok_or(crate::tr!("请通过浏览器下载此版本", "Download this version in your browser"))?;
-    let root = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).ok_or(crate::tr!("无法找到更新缓存目录", "Could not find the update cache folder"))?.join("wellshijian/Updates");
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
-    #[cfg(windows)] clean_interrupted_downloads(&root, now);
-    let work = root.join(format!("{}-{now}", std::process::id()));
-    std::fs::create_dir_all(&work).map_err(|_| crate::tr!("无法创建更新缓存", "Could not create the update cache"))?;
+    let work = create_update_work(["LOCALAPPDATA", "APPDATA"].into_iter().filter_map(std::env::var_os).map(PathBuf::from))?;
     let result = (|| {
         let name = package_name(&release.version);
         let mirror = gitee_zip(&release.version);
@@ -744,32 +772,39 @@ fn download(release: &Release, tx: &mpsc::Sender<Event>, cancel: &AtomicBool) ->
             let mirrors = [
                 "https://ghgo.de5.net/",
                 "https://gh.noki.icu/",
-                "https://cfgh.ikgy.top/",
                 "https://ghproxy.felicity.land/",
                 "https://eogh.719831.xyz/",
-                "https://ghpxy.hwinzniej.top/",
                 "https://free.cn.eu.org/",
                 "https://gh.dpik.top/",
                 "https://g.blfrp.cn/",
                 "https://gh.acmsz.top/",
-                "https://cdn.gh-proxy.com/",
                 "https://gh.idayer.com/",
+                "https://gh-proxy.com/",
+                "https://gh.ddlc.top/",
                 "",
             ];
-            let agent = http_agent_builder().map_err(DownloadError::source)?.build();
+            let direct_agent = update_agent_builder(None, Duration::from_secs(15)).map_err(DownloadError::source)?.build();
+            let proxy_agent = http_agent_builder().ok().map(|b| b.build());
             let mut last_err = DownloadError::source(crate::tr!("无法连接更新服务器，请使用下方加速下载", "Could not reach the download server"));
             for prefix in mirrors {
-                if cancel.load(Ordering::Relaxed) { return Err(DownloadError::canceled()); }
-                let url = format!("{prefix}{}", package.url);
-                let _ = tx.send(Event::Progress(0.0));
-                let Ok(response) = agent.get(&url)
-                    .set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-                    .call() else { continue };
-                if !response.get_url().starts_with("https://") { continue; }
-                match write_attempt(response) {
-                    Ok(()) => return Ok(()),
-                    Err(e) if !e.can_retry => return Err(e),
-                    Err(e) => { last_err = e; }
+                let agents: [Option<&ureq::Agent>; 2] = if prefix.is_empty() {
+                    [proxy_agent.as_ref(), Some(&direct_agent)]
+                } else {
+                    [Some(&direct_agent), proxy_agent.as_ref()]
+                };
+                for agent in agents.into_iter().flatten() {
+                    if cancel.load(Ordering::Relaxed) { return Err(DownloadError::canceled()); }
+                    let url = format!("{prefix}{}", package.url);
+                    let _ = tx.send(Event::Progress(0.0));
+                    let Ok(response) = agent.get(&url)
+                        .set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                        .call() else { continue };
+                    if !response.get_url().starts_with("https://") { continue; }
+                    match write_attempt(response) {
+                        Ok(()) => return Ok(()),
+                        Err(e) if !e.can_retry => return Err(e),
+                        Err(e) => { last_err = e; }
+                    }
                 }
             }
             Err(last_err)
@@ -916,6 +951,23 @@ mod install_size_tests {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn update_cache_uses_another_profile_directory_when_blocked() {
+        let dir = std::env::temp_dir().join(format!("daozai-cache-test-{}", std::process::id()));
+        let local = dir.join("local");
+        let roaming = dir.join("roaming");
+        std::fs::create_dir_all(&local).unwrap();
+        std::fs::write(local.join("wellshijian"), b"keep").unwrap();
+        let work = create_update_work([local.clone(), roaming.clone()]).unwrap();
+        assert!(work.is_dir() && work.starts_with(roaming.join("wellshijian/Updates")));
+        assert_eq!(std::fs::read(local.join("wellshijian")).unwrap(), b"keep");
+        let error = std::fs::create_dir_all(local.join("wellshijian")).unwrap_err();
+        assert!(create_update_work([local, PathBuf::new()]).unwrap_err().contains(&error.to_string()));
+        let preferred = dir.join("preferred");
+        assert!(create_update_work([preferred.clone(), roaming]).unwrap().starts_with(preferred));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn falls_back_for_check_failure_but_not_for_a_valid_no_update() {
         assert!(super::check_sources(|| Ok(None), || panic!("valid GitHub result must not query Gitee")).unwrap().is_none());
