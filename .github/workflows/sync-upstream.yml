@@ -44,7 +44,7 @@ jobs:
 
           $expectedTag = $upTag
           if ($upTag -match '^v(\d+)\.(\d+)\.(\d+)$') {
-            $patch = [int]$Matches[3] + 3
+            $patch = [int]$Matches[3] + 5
             $expectedTag = "v$($Matches[1]).$($Matches[2]).$patch"
           }
           Write-Host "目标构建版本: $expectedTag"
