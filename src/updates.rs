@@ -547,15 +547,41 @@ fn check_sources(
 }
 
 fn check_github() -> Result<Option<Release>, String> {
-    let agent = http_agent_builder()?.timeout(Duration::from_secs(5)).build();
-    let apis = [
-        API.to_owned(),
-        format!("https://gh.dpik.top/{API}"),
-        format!("https://ghgo.de5.net/{API}"),
+    let raw_manifest = format!("{}/main/updates/latest.json", REPOSITORY.replace("https://github.com/", "https://raw.githubusercontent.com/"));
+    let raw_mirrors = [
+        "https://ghgo.de5.net/",
+        "https://gh.noki.icu/",
+        "https://gh.dpik.top/",
+        "https://gh-proxy.com/",
+        "",
     ];
+    let direct_agent = update_agent_builder(None, Duration::from_secs(5)).ok().map(|b| b.build());
+    let proxy_agent = http_agent_builder().ok().map(|b| b.timeout(Duration::from_secs(5)).build());
+    for prefix in raw_mirrors {
+        for agent in [direct_agent.as_ref(), proxy_agent.as_ref()].into_iter().flatten() {
+            let url = format!("{prefix}{raw_manifest}");
+            if let Ok(resp) = agent.get(&url)
+                .set("User-Agent", concat!("Mozilla/5.0 wellshijian/", env!("CARGO_PKG_VERSION")))
+                .set("Cache-Control", "no-cache")
+                .call()
+            {
+                if let Ok(val) = metadata(resp) {
+                    if let Ok(opt) = mirror_release(&val, env!("CARGO_PKG_VERSION")) {
+                        return Ok(opt.map(|mut r| {
+                            r.page = format!("{REPOSITORY}/releases/tag/{}", r.version);
+                            if let Some(pkg) = &mut r.package {
+                                pkg.url = format!("{REPOSITORY}/releases/download/{}/{}", r.version, package_name(&r.version));
+                            }
+                            r
+                        }));
+                    }
+                }
+            }
+        }
+    }
     let mut last_err = "无法连接更新服务，请检查网络或代理后重试".to_owned();
-    for url in &apis {
-        match agent.get(url)
+    for agent in [proxy_agent.as_ref(), direct_agent.as_ref()].into_iter().flatten() {
+        match agent.get(API)
             .set("User-Agent", concat!("Mozilla/5.0 wellshijian/", env!("CARGO_PKG_VERSION")))
             .set("Accept", "application/vnd.github+json")
             .call()

@@ -1,4 +1,4 @@
-param([switch]$SkipBuild, [string]$NsisCompiler = 'E:\guge\nsis\nsis-3.10\makensis.exe', [string]$OutputDirectory)
+﻿param([switch]$SkipBuild, [string]$NsisCompiler = 'E:\guge\nsis\nsis-3.10\makensis.exe', [string]$OutputDirectory, [string]$NotesFile)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
 Push-Location $projectRoot
@@ -74,6 +74,25 @@ try {
         $checksum = (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant()
         "$checksum  $([IO.Path]::GetFileName($_))"
     } | Set-Content -LiteralPath (Join-Path $outputDirectory 'SHA256SUMS.txt') -Encoding ascii
+
+    # 4. Update manifest for mirror-accelerated check
+    $zipInfo = Get-Item -LiteralPath $portableZip
+    $zipHash = (Get-FileHash -LiteralPath $portableZip -Algorithm SHA256).Hash.ToLowerInvariant()
+    $notesText = if ($NotesFile -and (Test-Path -LiteralPath $NotesFile)) {
+        (Get-Content -LiteralPath $NotesFile -Raw -Encoding UTF8).Trim()
+    } else {
+        "WELL岛 v$version 正式发布，支持国内多节点高速在线升级。"
+    }
+    $updatesDir = Join-Path $projectRoot 'updates'
+    if (-not (Test-Path -LiteralPath $updatesDir)) { New-Item -ItemType Directory -Path $updatesDir -Force | Out-Null }
+    $manifest = [ordered]@{
+        schema = 1
+        version = "v$version"
+        size = [int64]$zipInfo.Length
+        sha256 = $zipHash
+        notes = $notesText
+    } | ConvertTo-Json -Depth 3
+    [IO.File]::WriteAllText((Join-Path $updatesDir 'latest.json'), $manifest, [Text.UTF8Encoding]::new($false))
     
     Write-Host "SUCCESS!"
     Write-Host "Installer: $setup"

@@ -129,7 +129,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $compiler = ./scripts/get-nsis.ps1 -Directory $env:RUNNER_TEMP
-          ./scripts/package_well.ps1 -NsisCompiler $compiler
+          ./scripts/package_well.ps1 -NsisCompiler $compiler -NotesFile "$env:RUNNER_TEMP\release_notes.md"
 
       - name: 推送代码并发布 GitHub Release
         if: steps.check.outputs.should_update == 'true'
