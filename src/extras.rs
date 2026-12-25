@@ -2015,9 +2015,9 @@ fn settings_groups()->[(&'static str,usize,usize,&'static str);17 + cfg!(feature
         (crate::tr!("时光岛", "Time Isle"),SETTINGS_TAB_TIME_ISLAND,SETTINGS_TAB_TIME_ISLAND,""),
         (crate::tr!("系统性能", "Performance"),15,15,""),
         (crate::tr!("无线设备", "Wireless Devices"),SETTINGS_TAB_WIRELESS,SETTINGS_TAB_WIRELESS,""),
+        (crate::tr!("今日窝囊费", "Daily Pay"),20,20,""),
         #[cfg(feature="sdk-js")]
         (crate::tr!("插件", "Plugins"),SETTINGS_TAB_PLUGINS,SETTINGS_TAB_PLUGINS,""),
-        (crate::tr!("今日窝囊费", "Daily Pay"),20,20,""),
         (crate::tr!("关于", "About"),9,9,""),
     ]
 }
@@ -2503,6 +2503,7 @@ fn settings_sidebar_row(
     if let Some(id) = plugin {
         settings_plugin_icon(ui, icon_bg, id, #[cfg(feature="sdk-js")] navigation_icon);
     }
+    else if name == "今日窝囊费" || name == "Daily Pay" { crate::wonangfei::draw_sidebar_icon(ui, icon_bg); }
     else { paint_settings_sidebar_icon(ui, icon_bg, icon, wireless); }
     let color = if selected {
         settings_color(&ctx, Color32::WHITE, Color32::from_rgb(30,34,41))
